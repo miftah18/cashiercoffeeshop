@@ -96,3 +96,4 @@ Database SQLite (`brewstock.db`) dibuat otomatis saat pertama kali dijalankan, l
 - sql.js (Pure JavaScript SQLite)
 - Chart.js
 - Lucide React
+# cashiercoffeeshop
