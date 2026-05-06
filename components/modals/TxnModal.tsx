@@ -1,7 +1,10 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
-import { useStore, today } from '@/store';
+import { DBInventoryItem } from '@/types/db';
+import { apiFetch, apiPost } from '@/lib/api';
+import { todayStr } from '@/lib/utils';
+import { useToast } from '@/components/Toast';
 
 interface TxnModalProps {
   itemId: number | null;
@@ -11,31 +14,56 @@ interface TxnModalProps {
 }
 
 export function TxnModal({ itemId, type, onClose, onSaved }: TxnModalProps) {
-  const inventory = useStore((s) => s.inventory);
-  const addTransaction = useStore((s) => s.addTransaction);
-
+  const [inventory, setInventory] = useState<DBInventoryItem[]>([]);
   const [selectedItemId, setSelectedItemId] = useState<number | null>(itemId);
   const [qty, setQty] = useState('');
   const [price, setPrice] = useState('');
   const [source, setSource] = useState('');
   const [note, setNote] = useState('');
+  const [loading, setLoading] = useState(false);
+  const { showToast } = useToast();
+
+  useEffect(() => {
+    async function load() {
+      try {
+        const inv = await apiFetch<DBInventoryItem[]>('/api/inventory');
+        setInventory(inv);
+      } catch (e) {
+        console.error('[v0] Error loading inventory:', e);
+      }
+    }
+    load();
+  }, []);
 
   const item = inventory.find((i) => i.id === selectedItemId);
 
-  function save() {
+  async function save() {
     if (!selectedItemId || !qty || parseFloat(qty) <= 0) {
-      alert('Please select an item and enter a valid quantity'); return;
+      showToast('Pilih item dan masukkan jumlah valid', 'error');
+      return;
     }
     if (type === 'out' && item && parseFloat(qty) > item.stock) {
-      alert(`Cannot remove more than current stock (${item.stock})`); return;
+      showToast(`Stok tidak cukup (saat ini: ${item.stock})`, 'error');
+      return;
     }
-    addTransaction({
-      type, itemId: selectedItemId,
-      qty: parseFloat(qty),
-      price: parseFloat(price) || 0,
-      source, note, date: today(),
-    });
-    onSaved(`Stock ${type === 'in' ? 'added' : 'removed'}: ${qty} ${item?.unit || ''}`);
+
+    setLoading(true);
+    try {
+      await apiPost('/api/transactions', {
+        type,
+        item_id: selectedItemId,
+        qty: parseFloat(qty),
+        price: parseFloat(price) || 0,
+        source,
+        note,
+        date: todayStr(),
+      });
+      onSaved(`Stok ${type === 'in' ? 'masuk' : 'keluar'}: ${qty} ${item?.unit || ''}`);
+    } catch (e: unknown) {
+      showToast((e as Error).message, 'error');
+    } finally {
+      setLoading(false);
+    }
   }
 
   const title = type === 'in' ? '➕ Stock In' : '➖ Stock Out';
@@ -57,7 +85,8 @@ export function TxnModal({ itemId, type, onClose, onSaved }: TxnModalProps) {
               <select
                 value={selectedItemId || ''}
                 onChange={(e) => setSelectedItemId(parseInt(e.target.value) || null)}
-                className="w-full border border-[#E8EAED] rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[#165DFF] bg-white cursor-pointer"
+                disabled={loading}
+                className="w-full border border-[#E8EAED] rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[#165DFF] bg-white cursor-pointer disabled:opacity-50"
               >
                 <option value="">— Select item —</option>
                 {inventory.map((i) => <option key={i.id} value={i.id}>{i.name} (current: {i.stock} {i.unit})</option>)}
@@ -75,30 +104,30 @@ export function TxnModal({ itemId, type, onClose, onSaved }: TxnModalProps) {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-semibold text-[#080C1A] mb-1.5">Quantity *</label>
-              <input type="number" min="1" placeholder="0" value={qty} onChange={(e) => setQty(e.target.value)}
-                className="w-full border border-[#E8EAED] rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[#165DFF] transition-all" />
+              <input type="number" min="1" placeholder="0" value={qty} onChange={(e) => setQty(e.target.value)} disabled={loading}
+                className="w-full border border-[#E8EAED] rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[#165DFF] transition-all disabled:opacity-50 disabled:cursor-not-allowed" />
             </div>
             <div>
               <label className="block text-sm font-semibold text-[#080C1A] mb-1.5">Unit Price (Rp)</label>
-              <input type="number" placeholder="0" value={price} onChange={(e) => setPrice(e.target.value)}
-                className="w-full border border-[#E8EAED] rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[#165DFF] transition-all" />
+              <input type="number" placeholder="0" value={price} onChange={(e) => setPrice(e.target.value)} disabled={loading}
+                className="w-full border border-[#E8EAED] rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[#165DFF] transition-all disabled:opacity-50 disabled:cursor-not-allowed" />
             </div>
           </div>
           <div>
             <label className="block text-sm font-semibold text-[#080C1A] mb-1.5">Source / Destination</label>
-            <input type="text" placeholder="e.g. Supplier A" value={source} onChange={(e) => setSource(e.target.value)}
-              className="w-full border border-[#E8EAED] rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[#165DFF] transition-all" />
+            <input type="text" placeholder="e.g. Supplier A" value={source} onChange={(e) => setSource(e.target.value)} disabled={loading}
+              className="w-full border border-[#E8EAED] rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[#165DFF] transition-all disabled:opacity-50 disabled:cursor-not-allowed" />
           </div>
           <div>
             <label className="block text-sm font-semibold text-[#080C1A] mb-1.5">Note</label>
-            <input type="text" placeholder="Optional note" value={note} onChange={(e) => setNote(e.target.value)}
-              className="w-full border border-[#E8EAED] rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[#165DFF] transition-all" />
+            <input type="text" placeholder="Optional note" value={note} onChange={(e) => setNote(e.target.value)} disabled={loading}
+              className="w-full border border-[#E8EAED] rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[#165DFF] transition-all disabled:opacity-50 disabled:cursor-not-allowed" />
           </div>
         </div>
         <div className="p-6 border-t border-[#E8EAED] flex justify-end gap-3">
-          <button onClick={onClose} className="px-6 py-2.5 ring-1 ring-[#E8EAED] rounded-full font-semibold text-sm hover:ring-[#165DFF] transition-all cursor-pointer">Cancel</button>
-          <button onClick={save} className={`px-6 py-2.5 text-white rounded-full font-bold text-sm transition-all cursor-pointer ${type === 'in' ? 'bg-[#30B22D] hover:opacity-90' : 'bg-[#ED6B60] hover:opacity-90'}`}>
-            Confirm
+          <button onClick={onClose} disabled={loading} className="px-6 py-2.5 ring-1 ring-[#E8EAED] rounded-full font-semibold text-sm hover:ring-[#165DFF] transition-all cursor-pointer disabled:opacity-50">Cancel</button>
+          <button onClick={save} disabled={loading} className={`px-6 py-2.5 text-white rounded-full font-bold text-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${type === 'in' ? 'bg-[#30B22D] hover:opacity-90' : 'bg-[#ED6B60] hover:opacity-90'}`}>
+            {loading ? 'Processing...' : 'Confirm'}
           </button>
         </div>
       </div>

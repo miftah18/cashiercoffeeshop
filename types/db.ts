@@ -79,7 +79,7 @@ export interface DBMenuItem {
   price: number;
   cost: number;
   image_emoji: string;
-  is_available: number;
+  is_available: boolean;
   description: string;
 }
 

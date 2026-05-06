@@ -5,17 +5,17 @@ import { eq, asc, count } from 'drizzle-orm';
 
 export async function GET() {
   const rows = await db.select().from(menuItems).orderBy(asc(menuItems.category), asc(menuItems.name));
-  return NextResponse.json(rows.map(r => ({ ...r, is_available: r.is_available ? 1 : 0 })));
+  return NextResponse.json(rows);
 }
 
 export async function POST(req: NextRequest) {
   const { name, category, price, cost, image_emoji, is_available, description } = await req.json();
   const [row] = await db.insert(menuItems).values({
     name, category, price, cost: cost||0,
-    image_emoji: image_emoji||'☕', is_available: is_available !== 0,
+    image_emoji: image_emoji||'☕', is_available: is_available !== false,
     description: description||'',
   }).returning();
-  return NextResponse.json({ ...row, is_available: row.is_available ? 1 : 0 });
+  return NextResponse.json(row);
 }
 
 export async function PUT(req: NextRequest) {

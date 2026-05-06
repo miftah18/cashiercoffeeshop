@@ -1,7 +1,7 @@
-import { InventoryItem } from '@/types';
-import { getStockStatus } from '@/store';
+import { DBInventoryItem } from '@/types/db';
+import { getStockStatus } from '@/lib/utils';
 
-export function StockBadge({ item }: { item: InventoryItem }) {
+export function StockBadge({ item }: { item: DBInventoryItem }) {
   const status = getStockStatus(item);
   if (status === 'critical') return (
     <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#FEE2E2] text-[#ED6B60]">Critical</span>
